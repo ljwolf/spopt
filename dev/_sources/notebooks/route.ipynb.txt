@@ -56,7 +56,7 @@
    "id": "a2eeb5ba-fea8-4b8c-85b7-e3a28ed00ea0",
    "metadata": {},
    "source": [
-    "OSRM exposes their backend for easy requests using a docker image. While this can be a little tedious to set up on your local machine, this allows the `route` module to quickly identify shortest routes between points of interest and solve VRP problems. Find the latest release of the docker image here: [osrm-backend github repository](https://github.com/Project-OSRM/osrm-backend)."
+    "OSRM exposes their backend for easy requests using a docker image. While this can be a little tedious to set up on your local machine, this allows the `route` module to quickly identify shortest routes between points of interest and solve VRP problems. The commands below use the `v26.11.0-debian` image, the OSRM release that `spopt` is tested against. Other releases are listed in the [osrm-backend github repository](https://github.com/Project-OSRM/osrm-backend)."
    ]
   },
   {
@@ -66,16 +66,22 @@
    "metadata": {},
    "source": [
     "### Preliminary data pre-processing\n",
-    "A required preliminary step is to obtain the 'raw' data for the area in which you are operating. This takes the form of `.pbf` files, which can be obtained from the [geofabrik](https://download.geofabrik.de/_) portal. In our case, we obtain the [Ireland and Northern Ireland](https://download.geofabrik.de/europe/ireland-and-northern-ireland.html) `.pbf` file. Once downloaded, the `.pbf` needs to be processed using a series of extraction, partitioning, and customization commands. This is easiest to do as a shell script. The version of this script for this example can be found in this [gist](https://gist.github.com/fiendskrah/f4d267ee7298ff9d0a9feb387b051b39). it looks like this:\n",
+    "A required preliminary step is to obtain the 'raw' data for the area in which you are operating. This takes the form of `.pbf` files, which can be obtained from the [geofabrik](https://download.geofabrik.de/) portal. In our case, we obtain the [Ireland and Northern Ireland](https://download.geofabrik.de/europe/ireland-and-northern-ireland.html) `.pbf` file. Once downloaded, the `.pbf` needs to be processed using a series of extraction, partitioning, and customization commands. This is easiest to do as a shell script. For all of Ireland, it looks like this:\n",
     "\n",
     "```bash\n",
-    "docker run -t -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend osrm-extract -p /opt/car.lua /data/ireland-and-northern-ireland-latest.osm.pbf || echo \"osrm build failed\"\n",
-    "docker run -t -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend osrm-partition /data/ireland-and-northern-ireland-latest.osrm || echo \"osrm-partition failed\"\n",
-    "docker run -t -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend osrm-customize /data/ireland-and-northern-ireland-latest.osrm || echo \"osrm-customize failed\"\n",
+    "docker run -t -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend:v26.11.0-debian osrm-extract -p /opt/car.lua /data/ireland-and-northern-ireland-latest.osm.pbf || echo \"osrm build failed\"\n",
+    "docker run -t -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend:v26.11.0-debian osrm-partition /data/ireland-and-northern-ireland-latest.osrm || echo \"osrm-partition failed\"\n",
+    "docker run -t -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend:v26.11.0-debian osrm-customize /data/ireland-and-northern-ireland-latest.osrm || echo \"osrm-customize failed\"\n",
     "echo \"osrm server can now be started\"\n",
     "```\n",
     "\n",
-    "This script will create several additional files from the `.pbf` that you downloaded, which are required for identifying shortest routes and solving the VRP using real street network data."
+    "This script will create several additional files from the `.pbf` that you downloaded, which are required for identifying shortest routes and solving the VRP using real street network data.\n",
+    "\n",
+    "Processing all of Ireland takes several minutes. To try this example more quickly, the `spopt` repository includes a road-only extract of Dublin, which is all the pubs example needs, and two scripts: [`ci/osrm/make_dublin_extract.sh`](https://github.com/pysal/spopt/blob/main/ci/osrm/make_dublin_extract.sh) rebuilds that extract from Geofabrik's data, and [`ci/osrm/serve.sh`](https://github.com/pysal/spopt/blob/main/ci/osrm/serve.sh) processes it and starts the server in one step. From a clone of the repository, run:\n",
+    "\n",
+    "```bash\n",
+    "ci/osrm/serve.sh 5000\n",
+    "```"
    ]
   },
   {
@@ -85,19 +91,19 @@
    "metadata": {},
    "source": [
     "### Activate the backend service\n",
-    "After the pre-processing steps are completed, the OSRM backend docker container can be activated. This container should be 'spun up' as a service, meaning it holds a port on your machine available to hear requests and send those requests to the OSRM servers to obtain routes, distances, and durations. The `spopt.route` module will then take those data and solve the defined VRP. Once you have the docker image in your directory, start the service by running the following command in your terminal: \n",
+    "After the pre-processing steps are completed, the OSRM backend docker container can be activated. This container runs as a service: it listens on a port on your machine and answers requests for routes, distances, and durations itself, from the processed files. No outside service is involved. The `spopt.route` module then takes those data and solves the defined VRP. Once the processed files are in your directory, start the service by running the following command in your terminal:\n",
     "\n",
     "```bash\n",
-    "docker run -t -i -p 5000:5000 -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend osrm-routed --algorithm mld --max-table-size 9999999 /data/ireland-and-northern-ireland-latest.osrm\n",
+    "docker run -t -i -p 5000:5000 -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend:v26.11.0-debian osrm-routed --algorithm mld --max-table-size 9999999 /data/ireland-and-northern-ireland-latest.osrm\n",
     "```\n",
     "\n",
     "Let's breakdown this command. This part:\n",
     "\n",
     "```bash\n",
-    "docker run -t -i -p 5000:5000 -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend osrm-routed\n",
+    "docker run -t -i -p 5000:5000 -v \"${PWD}:/data\" ghcr.io/project-osrm/osrm-backend:v26.11.0-debian osrm-routed\n",
     "```\n",
     "\n",
-    "says we're connecting to the docker service on the 5000 port. We're porting into the data directory of the backend and starting the osrm-routed service. \n",
+    "maps port 5000 on your machine to the container, makes the current directory available inside it as `/data`, and starts the `osrm-routed` service.\n",
     "\n",
     "This part:\n",
     " \n",
@@ -105,9 +111,11 @@
     "--algorithm mld --max-table-size 9999999 /data/ireland-and-northern-ireland-latest.osrm\n",
     "```\n",
     "\n",
-    "says that we're going to use the MLD (Multi-Level Dijkstra) algorithm to identify the most optimal routes in our problem. the `--max-table-size 99999999` argument indicates we are increasing the rate limitations for problem size, which is quite low by default. Finally, `data/ireland-and-northern-ireland-latest.osrm` is where our processed data file is, which tells OSRM where we're trying to operate. \n",
+    "says that we're going to use the MLD (Multi-Level Dijkstra) algorithm to identify the most optimal routes in our problem. The `--max-table-size 9999999` argument raises the number of locations allowed in one distance-table request, which is 100 by default and too small for this problem. Finally, `data/ireland-and-northern-ireland-latest.osrm` is where our processed data file is, which tells OSRM where we're trying to operate. \n",
     "\n",
-    "After running this final command, the service is activated and listening for requests in your terminal. "
+    "After running this final command, the service is activated and listening for requests in your terminal.\n",
+    "\n",
+    "On macOS, port 5000 is often taken by AirPlay Receiver. If so, use another port, such as `-p 5001:5000`, and change the `base_url` below to match."
    ]
   },
   {
@@ -134,18 +142,6 @@
     "import pyvrp\n",
     "\n",
     "import spopt"
-   ]
-  },
-  {
-   "cell_type": "code",
-   "execution_count": null,
-   "id": "7692dbc6-9c14-4c7e-8129-be96b4dc2579",
-   "metadata": {
-    "scrolled": true
-   },
-   "outputs": [],
-   "source": [
-    "from spopt.route import engine, heuristic, utils"
    ]
   },
   {
@@ -375,7 +371,7 @@
     "m.write_result(\"osrm\")\n",
     "```\n",
     "\n",
-    "The cells below are not connected to an OSRM service, so they use the fallback described next."
+    "The cells below are not connected to an OSRM service, so they solve without a routing engine, as described next."
    ]
   },
   {
@@ -385,7 +381,7 @@
    "source": [
     "### Without a routing engine\n",
     "\n",
-    "`spopt.route` also supports cases where no routing engine is passed to the solver. In this case, haversine distances are used in place of road data and all travel durations are set to zero, so the resulting solutions should be interpreted cautiously."
+    "`spopt.route` also supports cases where no routing engine is passed to the solver. In this case, haversine distances are used in place of road data and all travel durations are set to zero, so the resulting solutions should be interpreted cautiously. The same fallback applies if a routing engine is given but cannot be reached: `spopt.route` warns and uses straight-line distances and zero durations instead of raising an error."
    ]
   },
   {
