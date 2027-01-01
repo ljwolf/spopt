@@ -37,7 +37,15 @@ class NotSolvedError(RuntimeError):
 
 
 class LocateSolver(BaseSpOptExactSolver):
-    """Base class for the ``locate`` package."""
+    """
+    Base class for the ``locate`` package.
+
+    ``decision_vars`` names the attribute that holds each kind of decision:
+    which facilities to open (``"location"``), and, in some models, which
+    facility each client uses (``"allocation"``).
+    """
+
+    decision_vars = {"location": "fac_vars"}
 
     def __init__(self, name: str, problem: pulp.LpProblem):
         self.name = name

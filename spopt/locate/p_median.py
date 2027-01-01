@@ -87,6 +87,8 @@ class PMedian(LocateSolver, BaseOutputMixin, MeanDistanceMixin):
 
     """  # noqa: E501
 
+    decision_vars = {"location": "fac_vars", "allocation": "cli_assgn_vars"}
+
     def __init__(
         self,
         name: str,
